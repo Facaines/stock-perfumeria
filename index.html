@@ -1,7 +1,5 @@
 <!DOCTYPE html>
 <html lang="es-AR">
-  <link rel="manifest" href="./manifest.json">
-<meta name="theme-color" content="#0f172a">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -13,6 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Stock Perfumería" />
   <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="./manifest.json" />
   <meta name="description" content="Gestión rápida de inventario, entradas y salidas para perfumería y cosmética." />
 
   <!-- Tipografía Inter -->
@@ -556,6 +555,9 @@
             </div>
           </div>
 
+          <!-- Cuadro interactivo 30% y 35% OFF (con piso al costo) -->
+          <div id="salCuadroDescuentos" class="grid grid-cols-2 gap-2.5"></div>
+
           <!-- Alerta de stock negativo -->
           <div id="alertaStockNegativo" class="hidden p-3.5 rounded-xl bg-red-50 border-2 border-red-400 text-red-800 text-xs font-bold flex items-start gap-2.5">
             <svg class="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -713,34 +715,15 @@
   <!-- ==================== LÓGICA DE LA APLICACIÓN ==================== -->
   <script>
     // =========================================================================
-    // 1. CONFIGURACIÓN PWA (Manifest embebido vía Blob para instalación Android)
+    // 1. REGISTRO DEL SERVICE WORKER (PWA Offline real)
     // =========================================================================
-    (function registrarManifestPWA() {
-      try {
-        const iconoSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><path d="M256 112L112 184l144 72 144-72-144-72zM112 248v80l144 72 144-72v-80l-144 72-144-72z" fill="#10b981"/></svg>`;
-        const iconUrl = 'data:image/svg+xml;base64,' + btoa(iconoSvg);
-        const manifest = {
-          name: 'Stock Perfumería',
-          short_name: 'Stock Perf.',
-          start_url: '.',
-          display: 'standalone',
-          background_color: '#f8fafc',
-          theme_color: '#0f172a',
-          orientation: 'portrait',
-          icons: [
-            { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
-            { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }
-          ]
-        };
-        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-        const link = document.createElement('link');
-        link.rel = 'manifest';
-        link.href = URL.createObjectURL(blob);
-        document.head.appendChild(link);
-      } catch (e) {
-        console.warn('No se pudo registrar el manifest dinámico:', e);
-      }
-    })();
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+          .then(() => console.log('PWA Offline lista'))
+          .catch((err) => console.error('Error registrando SW:', err));
+      });
+    }
 
     // =========================================================================
     // 2. ESTADO GLOBAL Y PERSISTENCIA EN LOCALSTORAGE
@@ -857,8 +840,9 @@
       const precio_costo = Number(prod.precio_costo) || 0;
       const stock_inicial = parseInt(prod.stock_inicial, 10) || 0;
 
-      const precio_30_desc = Math.max(precio_libro * 0.70, precio_costo);
-      const precio_venta_sugerido = Math.max(precio_30_desc, precio_costo);
+      const precio_30_desc = Math.max(Math.round(precio_libro * 0.70), precio_costo);
+      const precio_35_desc = Math.max(Math.round(precio_libro * 0.65), precio_costo);
+      const precio_venta_sugerido = precio_30_desc;
       const stock_actual = stock_inicial + total_entradas - total_salidas;
 
       return {
@@ -868,6 +852,7 @@
         precio_costo,
         precio_actual_entrada,
         precio_30_desc,
+        precio_35_desc,
         precio_venta_sugerido,
         total_entradas,
         total_salidas,
@@ -1025,6 +1010,9 @@
           ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
           : (p.stock_actual < 0 ? 'bg-red-100 text-red-800 border-red-200' : 'bg-slate-100 text-slate-600 border-slate-200');
 
+        const piso30 = p.precio_30_desc === p.precio_costo && p.precio_costo > 0;
+        const piso35 = p.precio_35_desc === p.precio_costo && p.precio_costo > 0;
+
         return `
           <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
             <div class="flex items-start justify-between gap-2.5">
@@ -1041,18 +1029,29 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-3 gap-2 bg-slate-50 rounded-xl p-2.5 border border-slate-100 text-center">
+            <!-- Precio Libro y Costo -->
+            <div class="grid grid-cols-2 gap-2 bg-slate-50 rounded-xl p-2.5 border border-slate-100 text-center">
               <div>
-                <div class="text-[10px] font-semibold text-slate-500 uppercase">Libro</div>
+                <div class="text-[10px] font-semibold text-slate-500 uppercase">Precio Libro</div>
                 <div class="text-xs font-bold text-slate-800 mt-0.5">${formatearMoneda(p.precio_libro)}</div>
               </div>
               <div>
-                <div class="text-[10px] font-semibold text-slate-500 uppercase">Costo</div>
+                <div class="text-[10px] font-semibold text-slate-500 uppercase">Precio Costo</div>
                 <div class="text-xs font-bold text-slate-800 mt-0.5">${formatearMoneda(p.precio_costo)}</div>
               </div>
-              <div>
-                <div class="text-[10px] font-semibold text-indigo-700 uppercase">Sugerido</div>
-                <div class="text-xs font-extrabold text-indigo-700 mt-0.5">${formatearMoneda(p.precio_venta_sugerido)}</div>
+            </div>
+
+            <!-- Cuadro 30% y 35% OFF (piso garantizado al costo) -->
+            <div class="grid grid-cols-2 gap-2">
+              <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-center">
+                <div class="text-[10px] font-extrabold text-emerald-700 uppercase">30% OFF</div>
+                <div class="text-sm font-extrabold text-emerald-950 mt-0.5">${formatearMoneda(p.precio_30_desc)}</div>
+                ${piso30 ? '<div class="text-[10px] font-bold text-amber-700 mt-0.5">Piso: al costo</div>' : ''}
+              </div>
+              <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5 text-center">
+                <div class="text-[10px] font-extrabold text-blue-700 uppercase">35% OFF</div>
+                <div class="text-sm font-extrabold text-blue-950 mt-0.5">${formatearMoneda(p.precio_35_desc)}</div>
+                ${piso35 ? '<div class="text-[10px] font-bold text-amber-700 mt-0.5">Piso: al costo</div>' : ''}
               </div>
             </div>
 
@@ -1419,11 +1418,37 @@
       document.getElementById('salStockDisplay').textContent = calc.stock_actual;
       document.getElementById('salCostoDisplay').textContent = formatearMoneda(calc.precio_costo);
       document.getElementById('salCantidad').value = 1;
-      document.getElementById('salPrecioVenta').value = Math.round(calc.precio_venta_sugerido * 100) / 100;
+      document.getElementById('salPrecioVenta').value = calc.precio_30_desc;
       document.getElementById('salFecha').value = getFechaHoy();
+
+      // Renderizar botones táctiles de 30% y 35% OFF
+      const piso30 = calc.precio_30_desc === calc.precio_costo && calc.precio_costo > 0;
+      const piso35 = calc.precio_35_desc === calc.precio_costo && calc.precio_costo > 0;
+      document.getElementById('salCuadroDescuentos').innerHTML = `
+        <button type="button" onclick="seleccionarPrecioVenta(${calc.precio_30_desc})"
+          class="bg-emerald-50 border-2 border-emerald-300 rounded-xl p-2.5 text-center active:scale-95 transition">
+          <div class="text-[11px] font-extrabold text-emerald-800 uppercase">30% OFF</div>
+          <div class="text-base font-extrabold text-emerald-950 mt-0.5">${formatearMoneda(calc.precio_30_desc)}</div>
+          ${piso30 ? '<div class="text-[10px] font-bold text-amber-700 mt-0.5">Piso: al costo</div>' : '<div class="text-[10px] font-semibold text-emerald-600 mt-0.5">Tocar para aplicar</div>'}
+        </button>
+        <button type="button" onclick="seleccionarPrecioVenta(${calc.precio_35_desc})"
+          class="bg-blue-50 border-2 border-blue-300 rounded-xl p-2.5 text-center active:scale-95 transition">
+          <div class="text-[11px] font-extrabold text-blue-800 uppercase">35% OFF</div>
+          <div class="text-base font-extrabold text-blue-950 mt-0.5">${formatearMoneda(calc.precio_35_desc)}</div>
+          ${piso35 ? '<div class="text-[10px] font-bold text-amber-700 mt-0.5">Piso: al costo</div>' : '<div class="text-[10px] font-semibold text-blue-600 mt-0.5">Tocar para aplicar</div>'}
+        </button>
+      `;
 
       actualizarCalculoSalida();
       document.getElementById('modalSalida').classList.remove('hidden');
+    }
+
+    function seleccionarPrecioVenta(monto) {
+      const input = document.getElementById('salPrecioVenta');
+      if (input) {
+        input.value = monto;
+        actualizarCalculoSalida();
+      }
     }
 
     function actualizarCalculoSalida() {
@@ -1815,14 +1840,5 @@
       renderizarTodo();
     });
   </script>
-  <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js')
-        .then(() => console.log('PWA Offline lista'))
-        .catch((err) => console.error('Error SW:', err));
-    });
-  }
-</script>
 </body>
 </html>
