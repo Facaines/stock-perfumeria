@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stock-perfumeria-v2';
+const CACHE_NAME = 'stock-perfumeria-v3';
 const ASSETS = [
   './',
   './index.html',
